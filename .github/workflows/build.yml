@@ -1,0 +1,46 @@
+
+name: Build FreeDom MC Launcher
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Publish EXE
+        run: >
+          dotnet publish FreeDomMCLauncher.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -o ./publish
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeDomMCLauncher-win-x64
+          path: publish/FreeDomMCLauncher.exe
+          if-no-files-found: error
+          retention-days: 30
