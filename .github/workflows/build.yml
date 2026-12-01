@@ -6,10 +6,16 @@ on:
     branches: [main]
     tags:
       - "v*"
+
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to upload the build to"
+        required: true
+        default: "v0.6.0"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -19,6 +25,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
@@ -37,10 +45,14 @@ jobs:
           -p:DebugSymbols=false
           -o ./publish
 
-      - name: Upload EXE
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: FreeDomMCLauncher-win-x64
           path: publish/FreeDomMCLauncher.exe
-          if-no-files-found: error
-          retention-days: 30
+
+      - name: Upload EXE to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: publish/FreeDomMCLauncher.exe
