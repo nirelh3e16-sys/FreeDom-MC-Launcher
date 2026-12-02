@@ -34,15 +34,17 @@ static class JavaManager
         string archive = Path.Combine(RuntimeDir, $"java-{major}" + (isZip ? ".zip" : ".tar.gz"));
         string url = $"https://api.adoptium.net/v3/binary/latest/{major}/ga/{os}/{arch}/jre/hotspot/normal/eclipse";
 
-        Console.WriteLine($"Скачивание Java {major} (Eclipse Temurin)...");
+        Ui.Info($"Java {major} не найдена, скачиваю (Eclipse Temurin)…");
         try
         {
-            await Downloader.EnsureFileAsync(url, archive);
+            var downloadBar = new ProgressBar($"Java {major}");
+            await Downloader.EnsureFileAsync(url, archive, null, -1, f => downloadBar.Report(f));
+            downloadBar.Done();
         }
         catch (HttpRequestException)
         {
             throw new Exception($"Не удалось скачать Java {major} для {os}/{arch}. " +
-                                "Установи Java сам и укажи путь к ней: команда Settings, пункт «Java».");
+                                "Установи Java сам и укажи путь к ней: Настройки профиля, пункт «Java».");
         }
 
         // Распаковываем во временную папку, чтобы недокачанная Java не считалась установленной
@@ -52,13 +54,13 @@ static class JavaManager
 
         try
         {
-            Console.WriteLine("Распаковка Java...");
             if (isZip)
             {
-                ZipFile.ExtractToDirectory(archive, part);
+                ExtractZip(archive, part);
             }
             else
             {
+                Ui.Info("Распаковка Java…");
                 await using var file = File.OpenRead(archive);
                 await using var gzip = new GZipStream(file, CompressionMode.Decompress);
                 await TarFile.ExtractToDirectoryAsync(gzip, part, true);
@@ -76,6 +78,39 @@ static class JavaManager
         File.Delete(archive);
 
         return FindJava(dir) ?? throw new Exception("В скачанном архиве не нашлось java.");
+    }
+
+    static void ExtractZip(string archive, string destination)
+    {
+        string root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
+        var bar = new ProgressBar("Распаковка Java");
+
+        using var zip = ZipFile.OpenRead(archive);
+        int total = zip.Entries.Count;
+        int done = 0;
+
+        foreach (var entry in zip.Entries)
+        {
+            string target = Path.GetFullPath(Path.Combine(destination, entry.FullName));
+            if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new Exception("Небезопасный путь в архиве: " + entry.FullName);
+            }
+
+            if (entry.FullName.EndsWith('/'))
+            {
+                Directory.CreateDirectory(target);
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                entry.ExtractToFile(target, true);
+            }
+
+            done++;
+            bar.Report(done / (double)total);
+        }
+        bar.Done();
     }
 
     static string? FindJava(string dir)

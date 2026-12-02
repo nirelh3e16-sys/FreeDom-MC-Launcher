@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -22,14 +23,19 @@ static class Downloader
         return Convert.ToHexString(SHA1.HashData(stream)).ToLowerInvariant();
     }
 
-    // Скачивает файл, только если его нет или он повреждён.
-    public static async Task EnsureFileAsync(string url, string path, string? sha1 = null, long size = -1)
+    // Скачивает файл, только если его нет или он повреждён. progress получает долю 0..1.
+    public static async Task EnsureFileAsync(string url, string path, string? sha1 = null, long size = -1, Action<double>? progress = null)
     {
         if (File.Exists(path))
         {
-            if (sha1 != null && Sha1(path) == sha1) return;
-            if (sha1 == null && size >= 0 && new FileInfo(path).Length == size) return;
-            if (sha1 == null && size < 0) return;
+            bool valid = sha1 != null ? Sha1(path) == sha1
+                : size >= 0 ? new FileInfo(path).Length == size
+                : true;
+            if (valid)
+            {
+                progress?.Invoke(1);
+                return;
+            }
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -42,14 +48,26 @@ static class Downloader
                 using (var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
                 {
                     response.EnsureSuccessStatusCode();
+                    long? total = response.Content.Headers.ContentLength;
+
+                    await using var source = await response.Content.ReadAsStreamAsync();
                     await using var file = File.Create(tmp);
-                    await response.Content.CopyToAsync(file);
+                    var buffer = new byte[81920];
+                    long received = 0;
+                    int count;
+                    while ((count = await source.ReadAsync(buffer)) > 0)
+                    {
+                        await file.WriteAsync(buffer.AsMemory(0, count));
+                        received += count;
+                        if (progress != null && total > 0) progress((double)received / total.Value);
+                    }
                 }
                 if (sha1 != null && Sha1(tmp) != sha1)
                 {
                     throw new IOException("Неверная контрольная сумма: " + url);
                 }
                 File.Move(tmp, path, true);
+                progress?.Invoke(1);
                 return;
             }
             catch when (attempt < 3)
@@ -84,6 +102,24 @@ static class Installer
     {
         var manifest = await GetManifestAsync();
         return (string)manifest["latest"]!["release"]!;
+    }
+
+    // Дата выхода версии игры по манифесту Mojang; null, если узнать не получилось.
+    public static async Task<DateTimeOffset?> GetReleaseTimeAsync(string versionId)
+    {
+        try
+        {
+            var manifest = await GetManifestAsync();
+            var entry = manifest["versions"]!.AsArray().FirstOrDefault(v => (string?)v!["id"] == versionId);
+            string? time = (string?)entry?["releaseTime"];
+            return DateTimeOffset.TryParse(time, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+                ? date
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static async Task<List<string>> ListVersionsAsync(bool includeSnapshots)
@@ -213,16 +249,15 @@ static class Installer
     {
         string jarId = (string)ver["_jarId"]!;
 
-        Console.WriteLine("Клиент игры...");
         var client = ver["downloads"]!["client"]!;
         string clientJar = Path.Combine(Paths.Versions, jarId, jarId + ".jar");
-        await Downloader.EnsureFileAsync((string)client["url"]!, clientJar, (string)client["sha1"]!);
+        var clientBar = new ProgressBar("Клиент игры");
+        await Downloader.EnsureFileAsync((string)client["url"]!, clientJar, (string)client["sha1"]!, -1, f => clientBar.Report(f));
+        clientBar.Done();
 
-        Console.WriteLine("Библиотеки...");
         string nativesDir = Path.Combine(Paths.Versions, versionId, "natives");
         var classpath = await InstallLibrariesAsync(ver, nativesDir);
 
-        Console.WriteLine("Ресурсы...");
         await InstallAssetsAsync(ver);
 
         string? loggingArg = null;
@@ -243,11 +278,12 @@ static class Installer
         var classpath = new List<string>();
         var libs = ver["libraries"]!.AsArray();
         int done = 0;
+        var bar = new ProgressBar("Библиотеки");
 
         foreach (var lib in libs)
         {
             done++;
-            Console.Write($"\rБиблиотеки: {done}/{libs.Count}   ");
+            bar.Report((done - 1) / (double)libs.Count, $"{done}/{libs.Count}");
             if (!RulesAllow(lib!["rules"])) continue;
 
             string name = (string)lib["name"]!;
@@ -307,7 +343,7 @@ static class Installer
             if (name.Contains(":natives-")) ExtractNatives(path, nativesDir);
         }
 
-        Console.WriteLine();
+        bar.Done($"{libs.Count}/{libs.Count}");
         return classpath;
     }
 
@@ -337,6 +373,7 @@ static class Installer
         int total = objects.Count;
         int done = 0;
         using var limit = new SemaphoreSlim(16);
+        var bar = new ProgressBar("Ресурсы");
 
         var tasks = objects.Select(async item =>
         {
@@ -356,10 +393,10 @@ static class Installer
             }
 
             int count = Interlocked.Increment(ref done);
-            if (count % 100 == 0 || count == total) Console.Write($"\rРесурсы: {count}/{total}   ");
+            bar.Report(count / (double)total, $"{count}/{total}");
         }).ToArray();
 
         await Task.WhenAll(tasks);
-        Console.WriteLine();
+        bar.Done($"{total}/{total}");
     }
 }

@@ -44,7 +44,7 @@ while (true)
             case 0: await Screens.PlayAsync(); break;
             case 1: await Screens.ProfilesAsync(); break;
             case 2: await Screens.CreateAsync(); break;
-            case 3: Screens.SettingsPick(); break;
+            case 3: Screens.SettingsMenu(); break;
             case 4: Screens.ShowLog(); break;
             case 5: await Screens.ModrinthAsync(null); break;
             case 6: await Screens.VersionsAsync(); break;

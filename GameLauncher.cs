@@ -9,7 +9,7 @@ record RunningGame(Profile Profile, Process Process, string LogPath);
 static class GameLauncher
 {
     const string LauncherName = "FreeDomMCLauncher";
-    const string LauncherVersion = "0.6.0";
+    const string LauncherVersion = "0.9.0";
 
     static readonly Dictionary<string, RunningGame> Running = new(StringComparer.OrdinalIgnoreCase);
 
@@ -54,6 +54,7 @@ static class GameLauncher
         string versionId = await LoaderInstaller.EnsureAsync(profile, java);
         var ver = await Installer.GetVersionJsonAsync(versionId);
         var install = await Installer.InstallAsync(versionId, ver);
+        await PresetManager.SyncAsync(profile);
 
         string gameDir = Paths.InstanceDir(profile.ProfileName);
         Directory.CreateDirectory(gameDir);
@@ -275,7 +276,7 @@ static class GameLauncher
                 }
                 else if (value != null)
                 {
-                    into.Add((string)value);
+                    into.Add((string?)value ?? "");
                 }
             }
         }

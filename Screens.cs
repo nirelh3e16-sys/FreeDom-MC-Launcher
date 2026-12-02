@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 // Экраны раздела: каждый раздел — отдельный «экран» на всю консоль.
-static class Screens
+static partial class Screens
 {
     public static List<Profile> Profiles = new();
 
@@ -54,6 +54,7 @@ static class Screens
             rows.Add(("Память", $"{p.MinMemoryMb}–{p.MemoryMb} МБ"));
             rows.Add(("Java", JavaLabel(p.JavaPath)));
             if (p.JvmArgs != "") rows.Add(("Флаги Java", p.JvmArgs));
+            if (p.PresetIds.Count > 0) rows.Add(("Пресеты", PresetNames(p)));
             rows.Add(("Статус", GameLauncher.IsRunning(p.ProfileName) ? "запущена" : "остановлена"));
         }
         if (p.ProfileDescription != "") rows.Add(("Описание", p.ProfileDescription));
@@ -145,6 +146,21 @@ static class Screens
         Ui.Screen("Создание профиля");
         try
         {
+            Ui.WriteLine("  Что создаём?", ConsoleColor.White);
+            int type = Ui.Menu(new[]
+            {
+                "Minecraft с нуля (версия и загрузчик на выбор)",
+                "Импорт сборки из файла .mrpack",
+                "Ярлык или программа"
+            }, hint: "↑↓ выбор   Enter — выбрать   Esc — отмена");
+            if (type < 0) return;
+
+            if (type == 1)
+            {
+                await ImportMrpackAsync();
+                return;
+            }
+
             var profile = new Profile();
 
             profile.ProfileName = Ui.Prompt("Название профиля");
@@ -161,14 +177,17 @@ static class Screens
                 return;
             }
 
-            Console.WriteLine();
-            Ui.WriteLine("  Что создаём?", ConsoleColor.White);
-            int type = Ui.Menu(new[] { "Minecraft (скачается автоматически)", "Ярлык или программа" }, hint: "↑↓ выбор   Enter — выбрать   Esc — отмена");
-            if (type < 0) return;
-
-            if (type == 1)
+            if (type == 2)
             {
-                profile.ProfileLink = Ui.Prompt("Путь к ярлыку или программе");
+                Console.WriteLine();
+                profile.ProfileLink = Ui.PromptFile("Ярлык или программа", "Выбери ярлык или программу",
+                    ("Ярлыки и программы", "*.lnk;*.exe;*.bat;*.cmd;*.jar"));
+                if (profile.ProfileLink == "")
+                {
+                    Ui.Warn("Файл не выбран, профиль не создан.");
+                    Ui.Pause();
+                    return;
+                }
             }
             else
             {
@@ -211,6 +230,54 @@ static class Screens
 
             Console.WriteLine();
             Ui.Ok($"Профиль «{profile.ProfileName}» создан. Файлы игры скачаются при первом запуске.");
+            await ReportSystemPresetAsync(profile);
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(ex.Message);
+        }
+        Ui.Pause();
+    }
+
+    // Импорт сборки Modrinth из локального файла .mrpack.
+    static async Task ImportMrpackAsync()
+    {
+        try
+        {
+            Ui.Screen("Импорт сборки  ›  .mrpack");
+            string path = Ui.PromptFile("Файл сборки", "Выбери сборку Modrinth (.mrpack)", ("Сборки Modrinth", "*.mrpack"));
+            if (path == "")
+            {
+                Ui.Pause();
+                return;
+            }
+            path = path.Trim().Trim('"');
+
+            string packName = Modrinth.ReadModpackName(path);
+            Console.WriteLine();
+            Ui.Ok($"Найдена сборка: {packName}");
+            Console.WriteLine();
+
+            string name = Ui.Prompt("Название профиля", packName);
+            string nick = Ui.Prompt("Ник игрока", "Player");
+            Console.WriteLine();
+
+            Profile created = await Modrinth.ImportModpackFileAsync(path, name, n => Find(n) != null);
+            created.Username = Regex.IsMatch(nick, "^[A-Za-z0-9_]{3,16}$") ? nick : "Player";
+
+            // Сборкам обычно нужно больше памяти: 4 ГБ, если в системе не меньше 8 ГБ
+            long totalMb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024 / 1024;
+            created.MemoryMb = totalMb >= 8192 ? 4096 : 2048;
+
+            Profiles.Add(created);
+            Save();
+
+            Console.WriteLine();
+            Ui.Ok($"Профиль «{created.ProfileName}» создан: Minecraft {created.GameVersion}" +
+                  (created.Loader != "" ? $" + {created.Loader}" : "") + ".");
+            Ui.Info($"Память: {created.MemoryMb} МБ. Игра и загрузчик скачаются при первом запуске.");
+            Ui.Info("Память и Java можно изменить в настройках профиля.");
+            await ReportSystemPresetAsync(created);
         }
         catch (Exception ex)
         {
@@ -234,7 +301,7 @@ static class Screens
             case 0: return "auto";
             case 1: return "java";
             case 2:
-                string path = Ui.Prompt("Полный путь к java");
+                string path = Ui.PromptFile("Файл java", "Выбери java.exe", ("Java", "java.exe;java"));
                 return path == "" ? current : path;
             default: return current;
         }
@@ -242,10 +309,88 @@ static class Screens
 
     // ---------- Настройки ----------
 
-    public static void SettingsPick()
+    static readonly (ConsoleColor Color, string Name)[] AccentColors =
     {
-        var profile = Pick("Настройки", true);
-        if (profile != null) Settings(profile);
+        (ConsoleColor.Yellow, "Жёлтый (по умолчанию)"),
+        (ConsoleColor.DarkYellow, "Оранжевый (тёмно-жёлтый)"),
+        (ConsoleColor.Red, "Красный"),
+        (ConsoleColor.DarkRed, "Тёмно-красный"),
+        (ConsoleColor.Magenta, "Пурпурный"),
+        (ConsoleColor.DarkMagenta, "Тёмно-пурпурный"),
+        (ConsoleColor.Blue, "Синий"),
+        (ConsoleColor.DarkBlue, "Тёмно-синий"),
+        (ConsoleColor.Cyan, "Бирюзовый"),
+        (ConsoleColor.DarkCyan, "Тёмно-бирюзовый"),
+        (ConsoleColor.Green, "Зелёный"),
+        (ConsoleColor.DarkGreen, "Тёмно-зелёный"),
+        (ConsoleColor.White, "Белый"),
+        (ConsoleColor.Gray, "Серый"),
+        (ConsoleColor.DarkGray, "Тёмно-серый"),
+        (ConsoleColor.Black, "Чёрный (на чёрном фоне не виден)")
+    };
+
+    // Раздел «Настройки»: профиль или сам лаунчер.
+    public static void SettingsMenu()
+    {
+        while (true)
+        {
+            Ui.Screen("Настройки");
+            int index = Ui.Menu(new[] { "Настройки профиля", "Настройки лаунчера" },
+                hint: "↑↓ выбор   Enter — открыть   Esc — назад");
+            if (index < 0) return;
+
+            if (index == 0)
+            {
+                var profile = Pick("Настройки профиля", true);
+                if (profile != null) Settings(profile);
+            }
+            else
+            {
+                LauncherSettingsScreen();
+            }
+        }
+    }
+
+    static void LauncherSettingsScreen()
+    {
+        string? message = null;
+
+        while (true)
+        {
+            Ui.Screen("Настройки  ›  Лаунчер");
+            if (message != null)
+            {
+                Ui.Ok(message);
+                Console.WriteLine();
+                message = null;
+            }
+
+            Ui.Card("О лаунчере", new[]
+            {
+                ("Версия", Ui.Version),
+                ("Папка запуска", Directory.GetCurrentDirectory()),
+                ("Файл профилей", Paths.ProfilesFile)
+            });
+
+            string colorName = AccentColors.First(c => c.Color == Ui.Accent).Name;
+            int index = Ui.Menu(new[] { $"Акцентный цвет      {colorName}" },
+                hint: "Enter — изменить   Esc — назад");
+            if (index < 0) return;
+
+            Ui.Screen("Настройки  ›  Акцентный цвет");
+            Ui.WriteLine("  Выбери акцентный цвет (рамки, выделение, логотип):", ConsoleColor.White);
+            Console.WriteLine();
+
+            int current = Array.FindIndex(AccentColors, c => c.Color == Ui.Accent);
+            var items = AccentColors.Select(c => new RichItem(c.Name, Swatch: c.Color)).ToList();
+            int pick = Ui.RichMenu(items, Math.Max(0, current), hint: "↑↓ выбор   Enter — применить   Esc — назад");
+            if (pick < 0) continue;
+
+            LauncherSettings.Current.AccentColor = AccentColors[pick].Color.ToString();
+            LauncherSettings.Save();
+            Ui.Accent = AccentColors[pick].Color;
+            message = "Цвет сохранён и уже применён.";
+        }
     }
 
     static void Settings(Profile p)
@@ -271,11 +416,13 @@ static class Screens
                 $"Флаги Java           {(p.JvmArgs == "" ? "нет" : Short(p.JvmArgs))}",
                 $"Java                 {JavaLabel(p.JavaPath)}",
                 $"Ник                  {p.Username}",
+                $"Пресеты              {(p.PresetIds.Count == 0 ? "нет" : p.PresetIds.Count + " шт.")}",
+                "Системный пресет",
                 "Готово"
             };
 
             int index = Ui.Menu(items, hint: "↑↓ выбор   Enter — изменить   Esc — назад");
-            if (index < 0 || index == 5) return;
+            if (index < 0 || index == 7) return;
 
             switch (index)
             {
@@ -344,6 +491,14 @@ static class Screens
                     if (Regex.IsMatch(nick, "^[A-Za-z0-9_]{3,16}$")) { p.Username = nick; message = "Сохранено."; }
                     else { message = "Неподходящий ник."; messageIsWarning = true; }
                     break;
+
+                case 5:
+                    PresetsScreen(p);
+                    break;
+
+                case 6:
+                    SystemPresetScreen(p);
+                    break;
             }
 
             Save();
@@ -380,22 +535,26 @@ static class Screens
     static void ListMods(Profile p)
     {
         Ui.Screen("Моды  ›  " + p.ProfileName);
-        string dir = Path.Combine(Paths.InstanceDir(p.ProfileName), "mods");
-        string[] files = Directory.Exists(dir)
-            ? Directory.GetFiles(dir, "*.jar").Select(f => Path.GetFileName(f)).ToArray()
-            : Array.Empty<string>();
 
-        if (files.Length == 0)
+        var mods = InstanceMods.List(p);
+        if (mods.Count == 0)
         {
             Ui.Warn("Модов нет.");
+            Ui.Pause();
+            return;
         }
-        else
-        {
-            Ui.Info($"Модов: {files.Length}");
-            Console.WriteLine();
-            foreach (string file in files) Console.WriteLine("  " + file);
-        }
-        Ui.Pause();
+
+        Ui.Info($"Модов: {mods.Count}   общий размер: {Ui.Size(mods.Sum(m => m.SizeBytes))}");
+        Console.WriteLine();
+
+        var items = mods.Select(m => new RichItem(
+            m.Title,
+            m.Description == "" ? "—" : m.Description,
+            Ui.Size(m.SizeBytes),
+            m.FromModrinth ? "(Modrinth)" : "(Файл)",
+            m.FromModrinth ? ConsoleColor.Green : ConsoleColor.DarkGray)).ToList();
+
+        Ui.RichMenu(items, hint: "↑↓ прокрутка   Esc — назад", enterSelects: false);
     }
 
     // ---------- Modrinth ----------
@@ -419,6 +578,15 @@ static class Screens
         await SearchAsync(kinds[index].Type, fixedProfile);
     }
 
+    static string TypeName(string type) => type switch
+    {
+        "mod" => "Мод",
+        "modpack" => "Сборка",
+        "resourcepack" => "Ресурспак",
+        "shader" => "Шейдеры",
+        _ => type
+    };
+
     static async Task SearchAsync(string type, Profile? profile)
     {
         try
@@ -436,39 +604,202 @@ static class Screens
                 return;
             }
 
-            Ui.Screen("Modrinth  ›  поиск");
-            string query = Ui.Prompt("Что искать?");
-            if (query == "") return;
+            // Выбранные для пресета проекты сохраняются между поисками
+            bool canSelect = type != "modpack";
+            var chosen = new Dictionary<string, ModrinthHit>();
+            List<ModrinthHit>? hits = null;
+            string query = "";
+            int selected = 0;
 
-            Ui.Info("Ищу…");
-            var hits = await Modrinth.SearchAsync(type, query, profile);
-            if (hits.Count == 0)
+            while (true)
             {
-                Ui.Warn("Ничего не найдено.");
-                Ui.Pause();
-                return;
+                if (hits == null)
+                {
+                    Ui.Screen("Modrinth  ›  поиск");
+                    if (chosen.Count > 0) Ui.Info($"Выбрано проектов: {chosen.Count}. Они сохранятся, пока ты ищешь дальше.");
+                    query = Ui.Prompt("Что искать?  (пустой запрос — вернуться)");
+                    if (query == "")
+                    {
+                        if (chosen.Count == 0 || Ui.Confirm($"Выбрано проектов: {chosen.Count}. Выйти без создания пресета?")) return;
+                        continue;
+                    }
+
+                    Ui.Info("Ищу…");
+                    hits = await Modrinth.SearchAsync(type, query, profile);
+                    if (hits.Count == 0)
+                    {
+                        Ui.Warn("Ничего не найдено.");
+                        Ui.Pause();
+                        hits = null;
+                        continue;
+                    }
+                    selected = 0;
+                }
+
+                Ui.Screen("Modrinth  ›  результаты");
+                Ui.WriteLine($"  Результаты по запросу «{query}»", ConsoleColor.White);
+                if (canSelect)
+                {
+                    Ui.Info(chosen.Count == 0
+                        ? "Пробел — отметить проект для пресета"
+                        : $"Отмечено для пресета: {chosen.Count}   (Ctrl+P — создать пресет)");
+                }
+                Console.WriteLine();
+
+                List<ModrinthHit> shown = hits!;
+                var items = shown.Select(h => new RichItem(
+                    h.Title,
+                    h.Description,
+                    Ui.Compact(h.Downloads) + " загрузок",
+                    "(Modrinth)",
+                    ConsoleColor.Green)).ToList();
+
+                Func<int, bool>? isChecked = null;
+                Action<int>? toggle = null;
+                string hint = "↑↓ выбор   Enter — подробнее   Tab — новый поиск   Esc — назад";
+                if (canSelect)
+                {
+                    isChecked = i => chosen.ContainsKey(shown[i].Id);
+                    toggle = i =>
+                    {
+                        var hit = shown[i];
+                        if (!chosen.Remove(hit.Id)) chosen[hit.Id] = hit;
+                    };
+                    hint = "Пробел — отметить   Ctrl+P — создать пресет   Tab — новый поиск   Enter — подробнее   Esc — назад";
+                }
+
+                int index = Ui.RichMenu(items, selected, hint, true, isChecked, toggle,
+                    key => key.Key == ConsoleKey.Tab ||
+                           (canSelect && key.Key == ConsoleKey.P && key.Modifiers.HasFlag(ConsoleModifiers.Control)));
+
+                if (index == -1)
+                {
+                    if (chosen.Count == 0 || Ui.Confirm($"Выбрано проектов: {chosen.Count}. Выйти без создания пресета?")) return;
+                    continue;
+                }
+
+                if (index == -2)
+                {
+                    selected = Ui.LastIndex;
+                    if (Ui.LastKey.Key == ConsoleKey.Tab)
+                    {
+                        hits = null; // новый поиск, выбор сохраняется
+                    }
+                    else
+                    {
+                        CreatePresetFromSelection(type, chosen);
+                    }
+                    continue;
+                }
+
+                selected = index;
+                await ProjectDetailAsync(shown[index], type, profile);
             }
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(ex.Message);
+            Ui.Pause();
+        }
+    }
 
-            Ui.Screen("Modrinth  ›  результаты");
-            Ui.WriteLine("  Выбери, что установить:", ConsoleColor.White);
+    // Окно проекта: описание, автор, даты, а также «скачать» или «открыть в браузере».
+    static async Task ProjectDetailAsync(ModrinthHit hit, string type, Profile? profile)
+    {
+        ProjectDetails details;
+        try
+        {
+            Ui.Screen("Modrinth  ›  " + hit.Title);
+            Ui.Info("Загружаю описание…");
+            details = await Modrinth.GetDetailsAsync(hit.Id);
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(ex.Message);
+            Ui.Pause();
+            return;
+        }
+
+        while (true)
+        {
+            Ui.Screen("Modrinth  ›  " + details.Title);
+
+            var rows = new List<(string Label, string Value)>
+            {
+                ("Автор", details.Author == "" ? "—" : details.Author),
+                ("Тип", TypeName(details.Type)),
+                ("Опубликован", details.Published.ToLocalTime().ToString("dd.MM.yyyy")),
+                ("Существует", Ui.Age(details.Published)),
+                ("Обновлён", details.Updated.ToLocalTime().ToString("dd.MM.yyyy") + "  (" + Ui.Ago(details.Updated) + ")"),
+                ("Загрузок", Ui.Number(details.Downloads)),
+                ("Подписчиков", Ui.Number(details.Followers))
+            };
+            if (details.GameVersions.Count > 0)
+            {
+                string range = details.GameVersions.Count == 1
+                    ? details.GameVersions[0]
+                    : $"{details.GameVersions.First()} – {details.GameVersions.Last()}  ({details.GameVersions.Count})";
+                rows.Add(("Версии игры", range));
+            }
+            if (details.Loaders.Count > 0) rows.Add(("Загрузчики", string.Join(", ", details.Loaders)));
+            if (details.License != "") rows.Add(("Лицензия", details.License));
+            Ui.Card(details.Title, rows);
+
+            Ui.Section("Описание");
+            foreach (string line in Ui.Wrap(details.Description, Ui.PanelWidth - 6)) Console.WriteLine("  " + line);
             Console.WriteLine();
-            int index = Ui.Menu(hits.Select(h => $"{h.Title}  —  {h.Description}").ToList(),
-                hint: "↑↓ выбор   Enter — установить   Esc — назад");
-            if (index < 0) return;
-            var picked = hits[index];
 
-            Ui.Screen("Установка  ›  " + picked.Title);
+            string installLabel = type == "modpack"
+                ? "Скачать сборку (создать профиль)"
+                : $"Скачать в «{profile!.ProfileName}»";
+            string[] actions = { installLabel, "Читать полное описание", "Открыть страницу в браузере", "Назад" };
+
+            int action = Ui.Menu(actions, hint: "↑↓ выбор   Enter — выбрать   Esc — назад");
+            if (action < 0 || action == 3) return;
+
+            if (action == 0)
+            {
+                await InstallFromDetailAsync(details, type, profile);
+            }
+            else if (action == 1)
+            {
+                var lines = Modrinth.BodyToLines(details.Body, Ui.PanelWidth - 6);
+                if (lines.Count == 0) lines = Ui.Wrap(details.Description, Ui.PanelWidth - 6);
+                Ui.Pager(details.Title + "  ›  описание", lines);
+            }
+            else
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(details.PageUrl) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Ui.Error("Не удалось открыть браузер: " + ex.Message);
+                    Ui.Info(details.PageUrl);
+                    Ui.Pause();
+                }
+            }
+        }
+    }
+
+    static async Task InstallFromDetailAsync(ProjectDetails details, string type, Profile? profile)
+    {
+        Ui.Screen("Установка  ›  " + details.Title);
+        try
+        {
             if (type == "modpack")
             {
-                Profile created = await Modrinth.InstallModpackAsync(picked.Id, picked.Title, name => Find(name) != null);
+                Profile created = await Modrinth.InstallModpackAsync(details.Id, details.Title, name => Find(name) != null);
                 Profiles.Add(created);
                 Save();
                 Console.WriteLine();
                 Ui.Ok($"Сборка добавлена как профиль «{created.ProfileName}». Игра скачается при первом запуске.");
+                await ReportSystemPresetAsync(created);
             }
             else
             {
-                await Modrinth.InstallProjectAsync(profile!, picked.Id, type);
+                await Modrinth.InstallProjectAsync(profile!, details.Id, type);
                 Console.WriteLine();
                 Ui.Ok("Готово.");
             }
@@ -500,7 +831,7 @@ static class Screens
         {
             if (index == 0)
             {
-                string path = Ui.Prompt("Путь к PNG-файлу скина");
+                string path = Ui.PromptFile("Файл скина", "Выбери PNG-скин", ("Картинки PNG", "*.png"));
                 if (path == "") return;
                 await Skins.SetAsync(p, path);
                 Ui.Ok($"Скин установлен для ника {p.Username}.");
@@ -521,6 +852,17 @@ static class Screens
 
     // ---------- Удаление ----------
 
+    // Перечитывает profiles.json и проверяет, что профиль действительно пропал из файла.
+    static void VerifyRemoved(Profile p)
+    {
+        bool stillThere = ProfileStore.Load()
+            .Any(x => x.ProfileName.Equals(p.ProfileName, StringComparison.OrdinalIgnoreCase));
+        if (stillThere)
+        {
+            Ui.Error($"Профиль всё ещё записан в {Paths.ProfilesFile}. Закрой программы, которые держат файл, и повтори.");
+        }
+    }
+
     static void Delete(Profile p)
     {
         Ui.Screen("Удаление  ›  " + p.ProfileName);
@@ -540,6 +882,7 @@ static class Screens
                 Profiles.Remove(p);
                 Save();
                 Ui.Ok("Профиль удалён.");
+                VerifyRemoved(p);
                 Ui.Pause();
                 return;
             }
@@ -570,6 +913,7 @@ static class Screens
             Profiles.Remove(p);
             Save();
             Ui.Ok("Профиль удалён.");
+            VerifyRemoved(p);
 
             if (deleteInstance)
             {

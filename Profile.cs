@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -14,6 +15,7 @@ class Profile
     public string JavaPath { get; set; } = "auto";         // auto = скачать нужную, java = из PATH, или путь
     public string Loader { get; set; } = "";               // "", fabric, quilt, forge, neoforge
     public string LoaderVersion { get; set; } = "";
+    public List<string> PresetIds { get; set; } = new();   // применённые пресеты (id из Presets.json)
 
     [JsonIgnore]
     public bool IsShortcut => ProfileLink != "" && GameVersion == "";
@@ -22,6 +24,8 @@ class Profile
 static class Paths
 {
     public static readonly string ProfilesFile = Path.GetFullPath("profiles.json");
+    public static readonly string SettingsFile = Path.GetFullPath("launcher_settings.json");
+    public static readonly string PresetsFile = Path.GetFullPath("Presets.json");
     public static readonly string Root = Path.GetFullPath("minecraft");
     public static string Versions => Path.Combine(Root, "versions");
     public static string Libraries => Path.Combine(Root, "libraries");
@@ -38,7 +42,11 @@ static class Paths
 
 static class ProfileStore
 {
-    static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     public static List<Profile> Load()
     {

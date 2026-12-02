@@ -1,5 +1,7 @@
 **English** | [Русский](README.ru.md)
 
+<p align="center"><img src="freedom_mc_launcher.svg" width="96" alt="FreeDom MC Launcher"></p>
+
 # FreeDom MC Launcher
 
 > **A console Minecraft launcher that downloads the game and Java by itself, installs mods from Modrinth and runs your instances.**
@@ -27,14 +29,26 @@ The launcher starts with a large logo and a main menu. Use the arrow keys `↑` 
 | Section | What it does |
 |---|---|
 | **Play** | Pick a profile and launch it. The game runs in the background and the launcher stays usable. |
-| **Profiles** | The list of profiles. Open one to launch it, view the log, change settings, install mods, set a skin or delete it. |
-| **Create profile** | Step-by-step creation: Minecraft (version, loader, nickname, memory, Java) or a shortcut. |
-| **Settings** | Memory (maximum and initial), Java flags (custom or a ready G1GC preset), Java selection, nickname. |
+| **Profiles** | The list of profiles. Open one to launch it, view the log, change settings, browse mods (name, description, file size and source: Modrinth or File), install mods, set a skin or delete it. |
+| **Create profile** | Step-by-step creation: Minecraft from scratch (version, loader, nickname, memory, Java), **import of a `.mrpack` file** or a shortcut. |
+| **Settings** | Two parts. *Profile settings*: memory (maximum and initial), Java flags (custom or a ready G1GC preset), Java selection, nickname. *Launcher settings*: accent color (16 console colors), applied immediately. |
 | **Game log** | Opens a separate `cmd` window with the live log: time, thread, level, colored warnings and errors. |
-| **Mods and modpacks (Modrinth)** | Search and install mods (with dependencies), resource packs, shaders and whole `.mrpack` modpacks. |
+| **Mods and modpacks (Modrinth)** | Search for mods, resource packs, shaders and whole `.mrpack` modpacks. Results are shown with descriptions; `Enter` opens a project window (author, publish date, project age, downloads, description) with "Download" and "Open in browser" actions. |
 | **Minecraft versions** | The list of releases and snapshots. |
 
+Downloading and preparing the game, Java, mods and modpacks is shown with progress bars and percentages.
+
+Wherever a file is needed (a `.mrpack` modpack, a skin, Java, a shortcut), the usual file-open window appears, so you never have to type a path.
+
 Deleting a profile asks whether to also delete the instance folder (worlds, mods) and the game files; for the last instance it offers to remove the shared files (libraries, assets, Java).
+
+## Presets
+
+A preset is a saved set of projects or settings that can be applied to any profile. All presets are stored in `Presets.json`.
+
+-   **Mod and resource-pack presets.** In the Modrinth catalog, mark projects with the spacebar. The selection is kept while you keep searching (`Tab` starts a new search). Then press `Ctrl+P` → confirm → enter a name and description.
+-   **Applying.** Profile settings → Presets. Projects from a preset are downloaded at launch if they are missing. If a project does not support the profile's game version or loader, the launcher warns you. A mod preset can only be added to a profile with a mod loader.
+-   **System preset** is the game settings file (`options.txt`). Profile settings → System preset → "Use this profile". Every new Minecraft profile will get these settings. If the new profile's game version does not support them, the launcher says so and keeps the default settings.
 
 ## Requirements
 
@@ -78,7 +92,7 @@ Mods, resource packs and shaders are installed into a specific instance, and com
 
 ## Project status
 
-**Version:** `0.6.0`\
+**Version:** `0.9.0`\
 **Status:** early development\
 **Developer:** FreeDom Studio
 

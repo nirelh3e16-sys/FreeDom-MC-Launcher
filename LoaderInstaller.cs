@@ -104,7 +104,16 @@ static class LoaderInstaller
     static async Task<string> EnsureInstallerAsync(Profile profile, string javaPath, string url, string fileName, string[] installArgs)
     {
         string installer = Path.Combine(Paths.Root, "installers", fileName);
-        await Downloader.EnsureFileAsync(url, installer);
+        if (File.Exists(installer))
+        {
+            await Downloader.EnsureFileAsync(url, installer);
+        }
+        else
+        {
+            var bar = new ProgressBar("Установщик");
+            await Downloader.EnsureFileAsync(url, installer, null, -1, f => bar.Report(f));
+            bar.Done();
+        }
 
         string id;
         using (var zip = ZipFile.OpenRead(installer))
