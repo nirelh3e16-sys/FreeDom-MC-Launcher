@@ -3,56 +3,63 @@ name: Build FreeDom MC Launcher
 
 on:
   push:
-    branches: [main]
-    tags:
-      - "v*"
-
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag to upload the build to"
-        required: true
-        default: "v0.6.0"
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-windows:
     name: Build Windows x64
     runs-on: windows-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: "9.0.x"
 
       - name: Publish EXE
-        run: >
-          dotnet publish FreeDomMCLauncher.csproj
-          -c Release
-          -r win-x64
-          --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=None
-          -p:DebugSymbols=false
-          -o ./publish
+        shell: pwsh
+        run: |
+          dotnet publish FreeDomMCLauncher.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -o ./publish
 
-      - name: Upload Artifact
+          if (-not (Test-Path "publish/FreeDomMCLauncher.exe")) {
+            throw "EXE was not created!"
+          }
+
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: FreeDomMCLauncher-win-x64
           path: publish/FreeDomMCLauncher.exe
+          if-no-files-found: error
 
-      - name: Upload EXE to GitHub Release
+      - name: Package
+        shell: pwsh
+        run: |
+          Compress-Archive `
+            -Path publish/FreeDomMCLauncher.exe `
+            -DestinationPath FreeDomMCLauncher-win-x64.zip `
+            -Force
+
+      - name: Publish GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: publish/FreeDomMCLauncher.exe
+          files: FreeDomMCLauncher-win-x64.zip
+          generate_release_notes: true
