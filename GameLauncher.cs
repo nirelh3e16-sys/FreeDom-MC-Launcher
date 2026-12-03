@@ -9,7 +9,7 @@ record RunningGame(Profile Profile, Process Process, string LogPath);
 static class GameLauncher
 {
     const string LauncherName = "FreeDomMCLauncher";
-    const string LauncherVersion = "0.9.0";
+    const string LauncherVersion = "0.10.0";
 
     static readonly Dictionary<string, RunningGame> Running = new(StringComparer.OrdinalIgnoreCase);
 

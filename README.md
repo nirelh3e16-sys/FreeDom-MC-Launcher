@@ -50,6 +50,26 @@ A preset is a saved set of projects or settings that can be applied to any profi
 -   **Applying.** Profile settings → Presets. Projects from a preset are downloaded at launch if they are missing. If a project does not support the profile's game version or loader, the launcher warns you. A mod preset can only be added to a profile with a mod loader.
 -   **System preset** is the game settings file (`options.txt`). Profile settings → System preset → "Use this profile". Every new Minecraft profile will get these settings. If the new profile's game version does not support them, the launcher says so and keeps the default settings.
 
+## Root folder
+
+Profiles, presets, launcher settings, Minecraft files and the downloaded Java live in one root folder. By default it is `%APPDATA%\FreeDomMCLauncher\`. On the first launch (or during installation) you can choose a drive or any other folder. The choice is remembered in `%APPDATA%\FreeDomMCLauncher\location.json`. If data from earlier versions is found next to the launcher, the wizard offers to move it into the root folder.
+
+```text
+<root folder>\
+  profiles.json  Presets.json  launcher_settings.json
+  minecraft\  versions  libraries  assets  runtime (Java)  instances (profiles)
+```
+
+## Installer and uninstaller
+
+The separate `FreeDomMCSetup` project builds into a single `FreeDomMCInstaller.exe` (`dotnet publish -c Release`). It looks the same as the launcher.
+
+-   **Install.** Downloads `FreeDomMCLauncher-win-x64.zip` from the chosen GitHub release, extracts it into the chosen folder, optionally adds shortcuts on the desktop and in the Start menu, and registers the launcher in Windows "Apps". An uninstaller, `FreeDomMCUninstaller.exe`, is placed next to the launcher.
+-   **Update.** Run the installer again: it offers to update to the latest version or pick any other one (including a downgrade). Data in the root folder is untouched.
+-   **Uninstall.** The uninstaller (or "Settings → Apps") offers three options: remove everything, only the launcher (data is kept), or only the root folder (the launcher stays). Removing data requires typing a confirmation word.
+
+For a release to be found by the installer, attach an archive named `FreeDomMCLauncher-win-x64.zip` to it on GitHub.
+
 ## Requirements
 
 -   .NET 9
@@ -92,7 +112,7 @@ Mods, resource packs and shaders are installed into a specific instance, and com
 
 ## Project status
 
-**Version:** `0.9.0`\
+**Version:** `0.10.0`\
 **Status:** early development\
 **Developer:** FreeDom Studio
 

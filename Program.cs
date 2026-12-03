@@ -1,11 +1,19 @@
 // Режим просмотра лога: лаунчер запускает сам себя в отдельном окне cmd с аргументом --log <файл>
 if (args.Length >= 2 && args[0] == "--log")
 {
+    Paths.DataRoot = LauncherLocation.TryLoad() ?? LauncherLocation.DefaultRoot;
+    LauncherSettings.Apply();
     LogViewer.Run(args[1]);
     return;
 }
 
 Ui.Init();
+
+// Корневая папка данных: сохранённая или выбранная в мастере первого запуска
+string? savedRoot = LauncherLocation.TryLoad();
+Paths.DataRoot = savedRoot != null && Directory.Exists(savedRoot) ? savedRoot : FirstRun.Run(savedRoot);
+
+LauncherSettings.Apply();
 Directory.CreateDirectory(Paths.Root);
 Screens.Profiles = ProfileStore.Load();
 

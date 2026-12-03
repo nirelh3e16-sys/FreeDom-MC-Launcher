@@ -23,10 +23,16 @@ class Profile
 
 static class Paths
 {
-    public static readonly string ProfilesFile = Path.GetFullPath("profiles.json");
-    public static readonly string SettingsFile = Path.GetFullPath("launcher_settings.json");
-    public static readonly string PresetsFile = Path.GetFullPath("Presets.json");
-    public static readonly string Root = Path.GetFullPath("minecraft");
+    // Корневая папка данных лаунчера: профили, пресеты, настройки, файлы Minecraft и Java.
+    // По умолчанию %APPDATA%\FreeDomMCLauncher; выбор запоминается в LauncherLocation.
+    public static string DataRoot { get; set; } = LauncherLocation.DefaultRoot;
+
+    public static string ProfilesFile => Path.Combine(DataRoot, "profiles.json");
+    public static string SettingsFile => Path.Combine(DataRoot, "launcher_settings.json");
+    public static string PresetsFile => Path.Combine(DataRoot, "Presets.json");
+
+    // Папка с файлами Minecraft (версии, библиотеки, ресурсы, Java, сборки)
+    public static string Root => Path.Combine(DataRoot, "minecraft");
     public static string Versions => Path.Combine(Root, "versions");
     public static string Libraries => Path.Combine(Root, "libraries");
     public static string Assets => Path.Combine(Root, "assets");

@@ -15,6 +15,104 @@ static class FilePicker
         return PickLinux(title, filters);
     }
 
+    // Выбор папки. Вернёт путь или null, если пользователь отменил выбор.
+    // Бросает NotSupportedException, если окна выбора папки нет.
+    public static string? PickFolder(string title)
+    {
+        if (OperatingSystem.IsWindows()) return PickFolderWindows(title);
+        if (OperatingSystem.IsMacOS())
+        {
+            return RunPicker("osascript", new[] { "-e", $"POSIX path of (choose folder with prompt \"{title.Replace("\"", "'")}\")" });
+        }
+
+        var attempts = new (string Exe, string[] Args)[]
+        {
+            ("zenity", new[] { "--file-selection", "--directory", "--title=" + title }),
+            ("kdialog", new[] { "--title", title, "--getexistingdirectory", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })
+        };
+        foreach (var (exe, args) in attempts)
+        {
+            try
+            {
+                return RunPicker(exe, args);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // такой программы нет, пробуем следующую
+            }
+        }
+        throw new NotSupportedException("Нет программы для выбора папки (zenity или kdialog).");
+    }
+
+    // ---------- Windows: выбор папки (shell32 SHBrowseForFolder) ----------
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct BrowseInfo
+    {
+        public IntPtr hwndOwner;
+        public IntPtr pidlRoot;
+        public IntPtr pszDisplayName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszTitle;
+        public uint ulFlags;
+        public IntPtr lpfn;
+        public IntPtr lParam;
+        public int iImage;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SHBrowseForFolder(ref BrowseInfo info);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern bool SHGetPathFromIDList(IntPtr pidl, IntPtr path);
+
+    const uint BifReturnOnlyFsDirs = 0x0001;
+    const uint BifEditBox = 0x0010;
+    const uint BifNewDialogStyle = 0x0040;
+
+    [SupportedOSPlatform("windows")]
+    static string? PickFolderWindows(string title)
+    {
+        string? result = null;
+        var thread = new Thread(() => result = ShowFolderDialog(title));
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        return result;
+    }
+
+    static string? ShowFolderDialog(string title)
+    {
+        IntPtr nameBuffer = Marshal.AllocHGlobal(260 * 2);
+        IntPtr pathBuffer = Marshal.AllocHGlobal(1024 * 2);
+        try
+        {
+            var info = new BrowseInfo
+            {
+                hwndOwner = GetForegroundWindow(),
+                pszDisplayName = nameBuffer,
+                lpszTitle = title,
+                ulFlags = BifReturnOnlyFsDirs | BifNewDialogStyle | BifEditBox
+            };
+
+            IntPtr pidl = SHBrowseForFolder(ref info);
+            if (pidl == IntPtr.Zero) return null;
+
+            try
+            {
+                return SHGetPathFromIDList(pidl, pathBuffer) ? Marshal.PtrToStringUni(pathBuffer) : null;
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(pidl);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(nameBuffer);
+            Marshal.FreeHGlobal(pathBuffer);
+        }
+    }
+
     // ---------- Windows: comdlg32 GetOpenFileName ----------
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

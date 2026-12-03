@@ -23,7 +23,6 @@ static class LogViewer
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.Title = "Minecraft log";
-        Ui.ApplyTheme();
 
         Ui.WriteLine();
         Ui.Write("  FreeDom MC Launcher", Ui.Accent);

@@ -311,7 +311,8 @@ static partial class Screens
 
     static readonly (ConsoleColor Color, string Name)[] AccentColors =
     {
-        (ConsoleColor.Yellow, "Жёлтый (по умолчанию)"),
+        (ConsoleColor.White, "Белый (по умолчанию)"),
+        (ConsoleColor.Yellow, "Жёлтый"),
         (ConsoleColor.DarkYellow, "Оранжевый (тёмно-жёлтый)"),
         (ConsoleColor.Red, "Красный"),
         (ConsoleColor.DarkRed, "Тёмно-красный"),
@@ -323,7 +324,6 @@ static partial class Screens
         (ConsoleColor.DarkCyan, "Тёмно-бирюзовый"),
         (ConsoleColor.Green, "Зелёный"),
         (ConsoleColor.DarkGreen, "Тёмно-зелёный"),
-        (ConsoleColor.White, "Белый"),
         (ConsoleColor.Gray, "Серый"),
         (ConsoleColor.DarkGray, "Тёмно-серый"),
         (ConsoleColor.Black, "Чёрный (на чёрном фоне не виден)")
@@ -368,14 +368,27 @@ static partial class Screens
             Ui.Card("О лаунчере", new[]
             {
                 ("Версия", Ui.Version),
-                ("Папка запуска", Directory.GetCurrentDirectory()),
+                ("Корневая папка", Paths.DataRoot),
                 ("Файл профилей", Paths.ProfilesFile)
             });
 
             string colorName = AccentColors.First(c => c.Color == Ui.Accent).Name;
-            int index = Ui.Menu(new[] { $"Акцентный цвет      {colorName}" },
-                hint: "Enter — изменить   Esc — назад");
+            int index = Ui.Menu(new[] { $"Акцентный цвет      {colorName}", "Открыть корневую папку" },
+                hint: "Enter — выбрать   Esc — назад");
             if (index < 0) return;
+
+            if (index == 1)
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(Paths.DataRoot) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    message = "Не удалось открыть папку: " + ex.Message;
+                }
+                continue;
+            }
 
             Ui.Screen("Настройки  ›  Акцентный цвет");
             Ui.WriteLine("  Выбери акцентный цвет (рамки, выделение, логотип):", ConsoleColor.White);

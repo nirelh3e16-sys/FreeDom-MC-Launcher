@@ -13,10 +13,10 @@ record RichItem(
 // Красивый консольный интерфейс: логотип, рамки, меню со стрелками, запросы.
 static class Ui
 {
-    public const string Version = "0.9.0";
+    public const string Version = "0.10.0";
 
     // Акцентный цвет берётся из настроек лаунчера
-    public static ConsoleColor Accent { get; set; } = ConsoleColor.Yellow;
+    public static ConsoleColor Accent { get; set; } = ConsoleColor.White;
     public const ConsoleColor Dim = ConsoleColor.DarkGray;
 
     static readonly CultureInfo Ru = CreateRu();
@@ -37,18 +37,11 @@ static class Ui
         "╚═╝     ╚═╝  ╚═╝╚══════╝╚══════╝╚═════╝  ╚═════╝ ╚═╝     ╚═╝"
     };
 
-    public static void ApplyTheme()
-    {
-        LauncherSettings.Load();
-        Accent = LauncherSettings.Accent;
-    }
-
     public static void Init()
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.InputEncoding = Encoding.UTF8;
         Console.Title = "FreeDom MC Launcher";
-        ApplyTheme();
     }
 
     // Более тёмный оттенок акцента (для нижней части логотипа)
@@ -203,20 +196,22 @@ static class Ui
 
     // ---------- экраны ----------
 
-    // Главный экран с большим логотипом.
-    public static void Logo()
+    // Главный экран с большим логотипом. art — свои буквы (так установщик рисует INSTALLER).
+    public static void Logo(string[]? art = null, string title = "M C   L A U N C H E R",
+        string? version = null, string compactName = "FreeDom")
     {
+        art ??= LogoLines;
         Console.Clear();
         Console.WriteLine();
 
-        if (ScreenWidth() >= 66)
+        if (ScreenWidth() >= art[0].Length + 6)
         {
-            for (int row = 0; row < LogoLines.Length; row++)
+            for (int row = 0; row < art.Length; row++)
             {
                 Console.Write("  ");
                 // верхние строки ярче, нижние темнее, тень букв (рамочные символы) серая
-                ConsoleColor fill = row < 3 ? Accent : Dimmer(Accent);
-                foreach (char c in LogoLines[row])
+                ConsoleColor fill = row < art.Length / 2 ? Accent : Dimmer(Accent);
+                foreach (char c in art[row])
                 {
                     Console.ForegroundColor = c == '█' ? fill : Dim;
                     Console.Write(c);
@@ -226,14 +221,14 @@ static class Ui
         }
         else
         {
-            WriteLine("  ▐▛███▜▌  FreeDom", Accent);
+            WriteLine("  ▐▛███▜▌  " + compactName, Accent);
             WriteLine("  ▝▜█████▛▘", Dimmer(Accent));
         }
 
         Console.ResetColor();
         Console.Write("  ");
-        Write("M C   L A U N C H E R", Accent);
-        Write("   •   by FreeDom Studio   •   v" + Version, Dim);
+        Write(title, Accent);
+        Write("   •   by FreeDom Studio   •   v" + (version ?? Version), Dim);
         Console.WriteLine();
         Console.WriteLine();
     }
@@ -334,6 +329,35 @@ static class Ui
         {
             Info("Окно выбора файла недоступно, введи путь вручную.");
             return Prompt("Путь к файлу").Trim('"');
+        }
+    }
+
+    // Выбор папки в окне вместо ввода пути. Вернёт "" если папка не выбрана.
+    public static string PromptFolder(string label, string dialogTitle)
+    {
+        Console.CursorVisible = true;
+        Console.Write("  ");
+        Write(label, ConsoleColor.White);
+        Console.WriteLine();
+        Info("Открываю окно выбора папки…");
+
+        try
+        {
+            string? path = FilePicker.PickFolder(dialogTitle);
+            if (path == null)
+            {
+                Info("Папка не выбрана.");
+                return "";
+            }
+
+            Write("  › ", Accent);
+            Console.WriteLine(path);
+            return path;
+        }
+        catch (NotSupportedException)
+        {
+            Info("Окно выбора папки недоступно, введи путь вручную.");
+            return Prompt("Путь к папке").Trim('"');
         }
     }
 

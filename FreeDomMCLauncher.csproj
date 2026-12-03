@@ -10,4 +10,8 @@
     <ApplicationIcon>freedom_mc_launcher.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Remove="FreeDomMCSetup/**" />
+  </ItemGroup>
+
 </Project>
