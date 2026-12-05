@@ -42,6 +42,14 @@ Wherever a file is needed (a `.mrpack` modpack, a skin, Java, a shortcut), the u
 
 Deleting a profile asks whether to also delete the instance folder (worlds, mods) and the game files; for the last instance it offers to remove the shared files (libraries, assets, Java).
 
+## Skin wardrobe
+
+Profile settings → "Skin and wardrobe". Only you see the skin: it works through the CustomSkinLoader mod, which the launcher installs itself (the profile needs a mod loader).
+
+-   **Upload a PNG.** Pick the file in the usual "Open" window. You can wear the skin right away or add it to the wardrobe.
+-   **Find a skin.** Enter the name of a licensed account or a UUID, and the launcher fetches the skin from Mojang's servers. You can wear it (the previous skin is replaced) or add it to the wardrobe. If the console supports 24-bit colors, the skin is drawn right in it (front and back); otherwise a "View on NameMC" item appears.
+-   **Wardrobe.** All skins live in the root folder, in the `Skins` folder, and their cards (name, source "Catalog" or "File", model) are stored in `Skins\skins.json`. `Enter` wears a skin in one click, `P` shows a preview, `Del` deletes. PNG files you simply drop into `Skins` show up in the wardrobe by themselves.
+
 ## Presets
 
 A preset is a saved set of projects or settings that can be applied to any profile. All presets are stored in `Presets.json`.
@@ -57,6 +65,7 @@ Profiles, presets, launcher settings, Minecraft files and the downloaded Java li
 ```text
 <root folder>\
   profiles.json  Presets.json  launcher_settings.json
+  Skins\  (wardrobe: PNG skins and skins.json)
   minecraft\  versions  libraries  assets  runtime (Java)  instances (profiles)
 ```
 
@@ -112,7 +121,7 @@ Mods, resource packs and shaders are installed into a specific instance, and com
 
 ## Project status
 
-**Version:** `0.10.0`\
+**Version:** `0.11.0`\
 **Status:** early development\
 **Developer:** FreeDom Studio
 

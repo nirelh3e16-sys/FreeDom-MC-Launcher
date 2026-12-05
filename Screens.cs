@@ -121,7 +121,7 @@ static partial class Screens
 
             string[] items = p.IsShortcut
                 ? new[] { "Запустить", "Удалить", "Назад" }
-                : new[] { "Запустить", "Лог игры", "Настройки", "Моды и ресурсы (Modrinth)", "Список модов", "Свой скин", "Удалить", "Назад" };
+                : new[] { "Запустить", "Лог игры", "Настройки", "Моды и ресурсы (Modrinth)", "Список модов", "Скин и гардероб", "Удалить", "Назад" };
 
             int index = Ui.Menu(items);
             if (index < 0 || items[index] == "Назад") return;
@@ -133,7 +133,7 @@ static partial class Screens
                 case "Настройки": Settings(p); break;
                 case "Моды и ресурсы (Modrinth)": await ModrinthAsync(p); break;
                 case "Список модов": ListMods(p); break;
-                case "Свой скин": await SkinAsync(p); break;
+                case "Скин и гардероб": await WardrobeAsync(p); break;
                 case "Удалить": Delete(p); break;
             }
         }
@@ -431,11 +431,12 @@ static partial class Screens
                 $"Ник                  {p.Username}",
                 $"Пресеты              {(p.PresetIds.Count == 0 ? "нет" : p.PresetIds.Count + " шт.")}",
                 "Системный пресет",
+                "Скин и гардероб",
                 "Готово"
             };
 
             int index = Ui.Menu(items, hint: "↑↓ выбор   Enter — изменить   Esc — назад");
-            if (index < 0 || index == 7) return;
+            if (index < 0 || index == 8) return;
 
             switch (index)
             {
@@ -511,6 +512,10 @@ static partial class Screens
 
                 case 6:
                     SystemPresetScreen(p);
+                    break;
+
+                case 7:
+                    WardrobeAsync(p).GetAwaiter().GetResult();
                     break;
             }
 
@@ -822,45 +827,6 @@ static partial class Screens
             Ui.Error(ex.Message);
         }
         Ui.Pause();
-    }
-
-    // ---------- Скин ----------
-
-    static async Task SkinAsync(Profile p)
-    {
-        Ui.Screen("Скин  ›  " + p.ProfileName);
-        if (p.Loader == "")
-        {
-            Ui.Warn("Скин работает через мод, поэтому нужна сборка с Fabric, Quilt, Forge или NeoForge.");
-            Ui.Pause();
-            return;
-        }
-
-        Ui.Info("Свой скин видишь только ты: другие игроки увидят стандартный.");
-        Console.WriteLine();
-        int index = Ui.Menu(new[] { "Установить скин (PNG)", "Удалить скин" }, hint: "↑↓ выбор   Enter — выбрать   Esc — назад");
-
-        try
-        {
-            if (index == 0)
-            {
-                string path = Ui.PromptFile("Файл скина", "Выбери PNG-скин", ("Картинки PNG", "*.png"));
-                if (path == "") return;
-                await Skins.SetAsync(p, path);
-                Ui.Ok($"Скин установлен для ника {p.Username}.");
-                Ui.Pause();
-            }
-            else if (index == 1)
-            {
-                if (Skins.Remove(p)) Ui.Ok("Скин удалён."); else Ui.Warn("У этой сборки нет своего скина.");
-                Ui.Pause();
-            }
-        }
-        catch (Exception ex)
-        {
-            Ui.Error(ex.Message);
-            Ui.Pause();
-        }
     }
 
     // ---------- Удаление ----------

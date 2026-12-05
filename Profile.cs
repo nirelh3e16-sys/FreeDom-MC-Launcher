@@ -16,6 +16,7 @@ class Profile
     public string Loader { get; set; } = "";               // "", fabric, quilt, forge, neoforge
     public string LoaderVersion { get; set; } = "";
     public List<string> PresetIds { get; set; } = new();   // применённые пресеты (id из Presets.json)
+    public string SkinId { get; set; } = "";               // надетый скин из гардероба (id)
 
     [JsonIgnore]
     public bool IsShortcut => ProfileLink != "" && GameVersion == "";
@@ -33,6 +34,9 @@ static class Paths
 
     // Папка с файлами Minecraft (версии, библиотеки, ресурсы, Java, сборки)
     public static string Root => Path.Combine(DataRoot, "minecraft");
+    // Гардероб скинов: PNG-файлы и skins.json
+    public static string SkinsDir => Path.Combine(DataRoot, "Skins");
+
     public static string Versions => Path.Combine(Root, "versions");
     public static string Libraries => Path.Combine(Root, "libraries");
     public static string Assets => Path.Combine(Root, "assets");

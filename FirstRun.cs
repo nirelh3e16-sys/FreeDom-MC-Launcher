@@ -2,7 +2,7 @@
 static class FirstRun
 {
     // Что лаунчер хранит в корневой папке
-    static readonly string[] DataItems = { "profiles.json", "Presets.json", "launcher_settings.json", "minecraft" };
+    static readonly string[] DataItems = { "profiles.json", "Presets.json", "launcher_settings.json", "Skins", "minecraft" };
 
     static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
 

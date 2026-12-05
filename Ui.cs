@@ -13,7 +13,7 @@ record RichItem(
 // Красивый консольный интерфейс: логотип, рамки, меню со стрелками, запросы.
 static class Ui
 {
-    public const string Version = "0.10.0";
+    public const string Version = "0.11.0";
 
     // Акцентный цвет берётся из настроек лаунчера
     public static ConsoleColor Accent { get; set; } = ConsoleColor.White;
