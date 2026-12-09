@@ -27,7 +27,7 @@ static class Skins
 
         if (!installed)
         {
-            Console.WriteLine("Установка мода CustomSkinLoader...");
+            Ui.WriteLine("Установка мода CustomSkinLoader...");
             await Modrinth.InstallProjectAsync(profile, CslProjectId, "mod");
         }
     }

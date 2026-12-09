@@ -220,8 +220,28 @@ static partial class Screens
 
     // ---------- гардероб: скины в один клик ----------
 
+    // Строки предпросмотра скина для боковой панели (с кэшем, чтобы не декодировать PNG при каждом нажатии).
+    static IReadOnlyList<string>? PreviewLines(SkinCard card, Dictionary<string, List<string>?> cache)
+    {
+        string key = card.Id + card.Hash;
+        if (!cache.TryGetValue(key, out var lines))
+        {
+            try
+            {
+                lines = SkinPreview.Render(PngImage.Decode(File.ReadAllBytes(Wardrobe.FilePath(card))), card.Model == "slim");
+            }
+            catch
+            {
+                lines = null;
+            }
+            cache[key] = lines;
+        }
+        return lines;
+    }
+
     static async Task<(string? Message, bool Warning)> WardrobeListAsync(Profile p)
     {
+        var previewCache = new Dictionary<string, List<string>?>();
         int selected = 0;
         string? message = null;
         bool warning = false;
@@ -255,10 +275,18 @@ static partial class Screens
                 "(" + c.Source + ")",
                 c.Source == Wardrobe.SourceCatalog ? ConsoleColor.Green : ConsoleColor.DarkGray)).ToList();
 
+            // Если консоль умеет цвета и в окне хватает места, справа показывается скин выбранной строки
+            Func<int, IReadOnlyList<string>?>? panel = null;
+            if (Terminal.SupportsTrueColor && Ui.HasRoom(SkinPreview.Width, SkinPreview.Height))
+            {
+                panel = i => PreviewLines(skins[i], previewCache);
+            }
+
             int index = Ui.RichMenu(items, selected,
                 hint: "↑↓ выбор   Enter — надеть   P — предпросмотр   Del — удалить   Esc — назад",
                 isChecked: i => skins[i].Id == p.SkinId,
-                exitKey: key => key.Key == ConsoleKey.P || key.Key == ConsoleKey.Delete);
+                exitKey: key => key.Key == ConsoleKey.P || key.Key == ConsoleKey.Delete,
+                sidePanel: panel, sideWidth: SkinPreview.Width, sideRows: SkinPreview.Height);
 
             if (index == -1) return (message, warning);
 

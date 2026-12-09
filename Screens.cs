@@ -373,11 +373,59 @@ static partial class Screens
             });
 
             string colorName = AccentColors.First(c => c.Color == Ui.Accent).Name;
-            int index = Ui.Menu(new[] { $"Акцентный цвет      {colorName}", "Открыть корневую папку" },
-                hint: "Enter — выбрать   Esc — назад");
+            string iconsState = LauncherSettings.Current.ProjectIcons ? "вкл" : "выкл";
+            int index = Ui.Menu(new[]
+            {
+                $"Акцентный цвет      {colorName}",
+                $"Значки проектов в поиске Modrinth (эксперимент)      {iconsState}",
+                $"Язык      {LangFiles.List().FirstOrDefault(l => l.Code == Lang.Code)?.Name ?? Lang.Code}",
+                "Скачать шаблон языка (.json)",
+                "Открыть корневую папку"
+            }, hint: "Enter — выбрать   Esc — назад");
             if (index < 0) return;
 
             if (index == 1)
+            {
+                LauncherSettings.Current.ProjectIcons = !LauncherSettings.Current.ProjectIcons;
+                LauncherSettings.Save();
+                message = !LauncherSettings.Current.ProjectIcons
+                    ? "Значки проектов выключены."
+                    : Terminal.SupportsTrueColor
+                        ? "Значки проектов включены: они появятся в результатах поиска Modrinth."
+                        : "Значки включены, но эта консоль не поддерживает 24-битные цвета, поэтому показываться они не будут.";
+                continue;
+            }
+
+            if (index == 2)
+            {
+                string? code = PickLanguage();
+                if (code != null)
+                {
+                    LauncherSettings.Current.Language = code;
+                    LauncherSettings.Save();
+                    LangFiles.Apply(code);
+                    message = "Язык переключён.";
+                }
+                continue;
+            }
+
+            if (index == 3)
+            {
+                try
+                {
+                    string template = LangFiles.ExportTemplate();
+                    message = "Шаблон языка сохранён: " + template + ". Переведи значения, смени код и название в meta, сохрани файл под своим именем (например, de.json) и выбери язык здесь.";
+                    try { Process.Start(new ProcessStartInfo(LangFiles.Dir) { UseShellExecute = true }); }
+                    catch { }
+                }
+                catch (Exception ex)
+                {
+                    message = "Не удалось сохранить шаблон: " + ex.Message;
+                }
+                continue;
+            }
+
+            if (index == 4)
             {
                 try
                 {
@@ -625,6 +673,8 @@ static partial class Screens
             // Выбранные для пресета проекты сохраняются между поисками
             bool canSelect = type != "modpack";
             var chosen = new Dictionary<string, ModrinthHit>();
+            var iconCache = new Dictionary<string, string[]?>();
+            bool showIcons = LauncherSettings.Current.ProjectIcons && Terminal.SupportsTrueColor;
             List<ModrinthHit>? hits = null;
             string query = "";
             int selected = 0;
@@ -644,6 +694,31 @@ static partial class Screens
 
                     Ui.Info("Ищу…");
                     hits = await Modrinth.SearchAsync(type, query, profile);
+
+                    if (hits.Count == 0)
+                    {
+                        // умный поиск: неверная раскладка, транслитерация, опечатки. Лаунчер ничего не меняет сам, а спрашивает
+                        SearchSuggestion? suggestion = null;
+                        try { suggestion = await SmartSearch.SuggestAsync(type, query, profile); }
+                        catch { }
+
+                        if (suggestion != null)
+                        {
+                            Ui.Screen("Modrinth  ›  поиск");
+                            Ui.Warn($"По запросу «{query}» ничего не нашлось.");
+                            Console.WriteLine();
+                            Ui.WriteLine($"  Может, вы имели в виду «{suggestion.Text}»?", ConsoleColor.White);
+                            Console.WriteLine();
+
+                            int answer = Ui.Menu(new[] { "Да", "Нет" }, hint: "↑↓ выбор   Enter — выбрать   1 — да   2 — нет");
+                            if (answer == 0)
+                            {
+                                query = suggestion.Text;
+                                hits = suggestion.Hits;
+                            }
+                        }
+                    }
+
                     if (hits.Count == 0)
                     {
                         Ui.Warn("Ничего не найдено.");
@@ -652,6 +727,12 @@ static partial class Screens
                         continue;
                     }
                     selected = 0;
+
+                    if (showIcons)
+                    {
+                        Ui.Info("Загружаю значки проектов…");
+                        await ProjectIcons.LoadAsync(hits, iconCache);
+                    }
                 }
 
                 Ui.Screen("Modrinth  ›  результаты");
@@ -670,7 +751,9 @@ static partial class Screens
                     h.Description,
                     Ui.Compact(h.Downloads) + " загрузок",
                     "(Modrinth)",
-                    ConsoleColor.Green)).ToList();
+                    ConsoleColor.Green,
+                    Icon: iconCache.GetValueOrDefault(h.Id),
+                    Literal: true)).ToList();
 
                 Func<int, bool>? isChecked = null;
                 Action<int>? toggle = null;

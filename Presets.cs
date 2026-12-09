@@ -59,9 +59,9 @@ static class PresetManager
 {
     public static string KindName(string kind) => kind switch
     {
-        "mods" => "Моды",
-        "resources" => "Ресурсы",
-        "system" => "Система",
+        "mods" => "Модовый пресет",
+        "resources" => "Пресет ресурсов",
+        "system" => "Системный пресет",
         _ => kind
     };
 

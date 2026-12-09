@@ -79,7 +79,7 @@ static class LogViewer
     static void Print(Line line)
     {
         Console.ForegroundColor = line.Color;
-        Console.WriteLine(line.Text);
+        Console.WriteLine(line.Text.StartsWith("#") ? Lang.T(line.Text) : line.Text);
         Console.ResetColor();
     }
 

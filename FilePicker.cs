@@ -174,7 +174,7 @@ static class FilePicker
         // Фильтр в формате «Название\0*.ext\0Название2\0*.*\0» (в конце двойной ноль добавит маршалер)
         var filter = new StringBuilder();
         foreach (var f in filters) filter.Append(f.Name).Append('\0').Append(f.Pattern).Append('\0');
-        filter.Append("Все файлы").Append('\0').Append("*.*").Append('\0');
+        filter.Append(Lang.T("Все файлы")).Append('\0').Append("*.*").Append('\0');
 
         IntPtr buffer = Marshal.AllocHGlobal(bufferChars * 2);
         try

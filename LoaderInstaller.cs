@@ -90,7 +90,7 @@ static class LoaderInstaller
         string expectedPath = Path.Combine(Paths.Versions, expectedId, expectedId + ".json");
         if (File.Exists(expectedPath)) return expectedId;
 
-        Console.WriteLine("Скачивание загрузчика...");
+        Ui.WriteLine("Скачивание загрузчика...");
         string json = await Downloader.GetStringAsync($"{api}/versions/loader/{mc}/{lv}/profile/json");
         string id = (string)JsonNode.Parse(json)!["id"]!;
 
@@ -136,7 +136,7 @@ static class LoaderInstaller
 
         foreach (string installArg in installArgs)
         {
-            Console.WriteLine("Запуск установщика (это может занять несколько минут)...");
+            Ui.WriteLine("Запуск установщика (это может занять несколько минут)...");
             var psi = new ProcessStartInfo
             {
                 FileName = javaPath,

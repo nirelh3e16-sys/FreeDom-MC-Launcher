@@ -4,7 +4,8 @@ using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-record ModrinthHit(string Id, string Title, string Description, long Downloads, string Type);
+record ModrinthHit(string Id, string Title, string Description, long Downloads, string Type,
+    string? IconUrl = null, int? Color = null);
 
 record ProjectDetails(
     string Id,
@@ -75,7 +76,9 @@ static class Modrinth
                 (string)h["title"]!,
                 (string)h["description"]!,
                 (long)h["downloads"]!,
-                type))
+                type,
+                (string?)h["icon_url"],
+                (int?)h["color"]))
             .ToList();
     }
 

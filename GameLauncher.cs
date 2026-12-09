@@ -9,7 +9,7 @@ record RunningGame(Profile Profile, Process Process, string LogPath);
 static class GameLauncher
 {
     const string LauncherName = "FreeDomMCLauncher";
-    const string LauncherVersion = "0.11.0";
+    const string LauncherVersion = "0.13.0";
 
     static readonly Dictionary<string, RunningGame> Running = new(StringComparer.OrdinalIgnoreCase);
 
@@ -41,11 +41,11 @@ static class GameLauncher
     {
         if (IsRunning(profile.ProfileName))
         {
-            Console.WriteLine("Эта сборка уже запущена. Лог: команда Log.");
+            Ui.WriteLine("Эта сборка уже запущена. Лог можно открыть в главном меню.");
             return;
         }
 
-        Console.WriteLine($"Подготовка Minecraft {profile.GameVersion}" +
+        Ui.WriteLine($"Подготовка Minecraft {profile.GameVersion}" +
                           (profile.Loader != "" ? $" ({profile.Loader})" : "") + "...");
 
         var baseVersion = await Installer.GetVersionJsonAsync(profile.GameVersion);
@@ -95,7 +95,7 @@ static class GameLauncher
         lock (Running) Running[profile.ProfileName] = new RunningGame(profile, process, logPath);
         LastLaunched = profile.ProfileName;
 
-        Console.WriteLine("Игра запущена. Лог можно открыть в главном меню («Лог игры»).");
+        Ui.WriteLine("Игра запущена. Лог можно открыть в главном меню («Лог игры»).");
 
         _ = Task.Run(async () =>
         {
@@ -141,8 +141,8 @@ static class GameLauncher
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Не удалось открыть окно лога: " + ex.Message);
-            Console.WriteLine("Файл лога: " + logPath);
+            Ui.WriteLine("Не удалось открыть окно лога: " + ex.Message);
+            Ui.WriteLine("Файл лога: " + logPath);
             return;
         }
 
@@ -169,7 +169,7 @@ static class GameLauncher
                 // этого терминала нет, пробуем следующий
             }
         }
-        Console.WriteLine("Не нашёл терминал. Открой файл лога вручную: " + logPath);
+        Ui.WriteLine("Не нашёл терминал. Открой файл лога вручную: " + logPath);
     }
 
     static async Task<string> ResolveJavaAsync(Profile profile, int? required)
@@ -296,7 +296,7 @@ static class GameLauncher
     {
         int? found = DetectJavaMajor(javaPath);
         string need = required != null ? $"Java {required}+" : "Java";
-        const string hint = " Можно включить автоскачивание: команда Settings, пункт «Java», значение auto.";
+        const string hint = " Можно включить автоскачивание: Настройки профиля → Java → auto.";
 
         if (found == null)
         {

@@ -3,17 +3,30 @@ if (args.Length >= 2 && args[0] == "--log")
 {
     Paths.DataRoot = LauncherLocation.TryLoad() ?? LauncherLocation.DefaultRoot;
     LauncherSettings.Apply();
+    LangFiles.Initialize(null);
     LogViewer.Run(args[1]);
     return;
 }
 
 Ui.Init();
 
-// Корневая папка данных: сохранённая или выбранная в мастере первого запуска
+// Корневая папка данных: сохранённая или выбранная в мастере первого запуска.
+// На первом запуске сначала спрашиваем язык (по-английски), и только потом диск.
 string? savedRoot = LauncherLocation.TryLoad();
-Paths.DataRoot = savedRoot != null && Directory.Exists(savedRoot) ? savedRoot : FirstRun.Run(savedRoot);
+string? firstRunLanguage = null;
+if (savedRoot != null && Directory.Exists(savedRoot))
+{
+    Paths.DataRoot = savedRoot;
+}
+else
+{
+    firstRunLanguage = FirstRun.ChooseLanguage();
+    LangFiles.UseBuiltIn(firstRunLanguage);
+    Paths.DataRoot = FirstRun.Run(savedRoot);
+}
 
 LauncherSettings.Apply();
+LangFiles.Initialize(firstRunLanguage);
 Directory.CreateDirectory(Paths.Root);
 Screens.Profiles = ProfileStore.Load();
 

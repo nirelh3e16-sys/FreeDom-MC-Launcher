@@ -8,6 +8,26 @@ static class FirstRun
 
     static bool HasLauncherData(string folder) => DataItems.Any(item => Exists(Path.Combine(folder, item)));
 
+    // Первый вопрос лаунчера: язык. Пока язык не выбран, всё написано по-английски.
+    public static string ChooseLanguage()
+    {
+        string system = LangFiles.SystemLanguage();
+
+        Ui.Screen("Language");
+        Ui.Info("Choose the language of the launcher. You can change it later in the launcher settings.");
+        Console.WriteLine();
+
+        var items = new List<RichItem>
+        {
+            new("English", "English interface", "", system == "en" ? "(system)" : "", ConsoleColor.Green, Literal: true),
+            new("Русский", "Russian interface", "", system == "ru" ? "(system)" : "", ConsoleColor.Green, Literal: true)
+        };
+
+        int index = Ui.RichMenu(items, system == "ru" ? 1 : 0, hint: "↑↓ select   Enter — choose");
+        if (index < 0) return system;
+        return index == 1 ? "ru" : "en";
+    }
+
     // Спрашивает, где хранить данные, и запоминает выбор. missingPath — прежняя папка, которую не нашли.
     public static string Run(string? missingPath)
     {

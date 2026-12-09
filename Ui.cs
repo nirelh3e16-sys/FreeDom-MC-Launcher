@@ -8,12 +8,14 @@ record RichItem(
     string Right = "",
     string RightNote = "",
     ConsoleColor NoteColor = ConsoleColor.Gray,
-    ConsoleColor? Swatch = null);
+    ConsoleColor? Swatch = null,
+    string[]? Icon = null,    // значок: строки с цветом (ANSI), 4 строки по 8 символов
+    bool Literal = false);    // название и описание — чужие данные (например, с Modrinth): не переводить
 
 // Красивый консольный интерфейс: логотип, рамки, меню со стрелками, запросы.
 static class Ui
 {
-    public const string Version = "0.11.0";
+    public const string Version = "0.13.0";
 
     // Акцентный цвет берётся из настроек лаунчера
     public static ConsoleColor Accent { get; set; } = ConsoleColor.White;
@@ -26,6 +28,9 @@ static class Ui
         try { return CultureInfo.GetCultureInfo("ru-RU"); }
         catch { return CultureInfo.InvariantCulture; }
     }
+
+    // Русский язык пишет «1,5 МБ», остальные «1.5 MB»
+    static CultureInfo Culture => Lang.Code == "ru" ? Ru : CultureInfo.InvariantCulture;
 
     static readonly string[] LogoLines =
     {
@@ -78,23 +83,24 @@ static class Ui
     public static string Size(long bytes)
     {
         if (bytes < 1024) return $"{bytes} Б";
-        if (bytes < 1024 * 1024) return string.Format(Ru, "{0:N0} КБ", bytes / 1024.0);
-        return string.Format(Ru, "{0:N1} МБ", bytes / 1024.0 / 1024.0);
+        if (bytes < 1024 * 1024) return string.Format(Culture, "{0:N0}", bytes / 1024.0) + " КБ";
+        return string.Format(Culture, "{0:N1}", bytes / 1024.0 / 1024.0) + " МБ";
     }
 
-    public static string Number(long value) => value.ToString("N0", Ru);
+    public static string Number(long value) => value.ToString("N0", Culture);
 
     // 1 234 567 -> «1,2M», 12 345 -> «12,3K»
     public static string Compact(long value)
     {
-        if (value >= 1_000_000) return string.Format(Ru, "{0:0.#}M", value / 1_000_000.0);
-        if (value >= 1_000) return string.Format(Ru, "{0:0.#}K", value / 1_000.0);
+        if (value >= 1_000_000) return string.Format(Culture, "{0:0.#}M", value / 1_000_000.0);
+        if (value >= 1_000) return string.Format(Culture, "{0:0.#}K", value / 1_000.0);
         return value.ToString();
     }
 
     public static string Plural(int n, string one, string few, string many)
     {
         n = Math.Abs(n);
+        if (Lang.Code != "ru") return $"{n} {(n == 1 ? one : many)}";
         int n10 = n % 10, n100 = n % 100;
         string word = n10 == 1 && n100 != 11 ? one
             : n10 is >= 2 and <= 4 && n100 is not (>= 12 and <= 14) ? few
@@ -178,7 +184,7 @@ static class Ui
     public static void Write(string text, ConsoleColor color)
     {
         Console.ForegroundColor = color;
-        Console.Write(text);
+        Console.Write(Lang.T(text));
         Console.ResetColor();
     }
 
@@ -236,6 +242,7 @@ static class Ui
     // Отдельный «экран» раздела: очищает консоль и рисует шапку-рамку с названием.
     public static void Screen(string title)
     {
+        title = Lang.T(title);
         Console.Clear();
         int width = PanelWidth;
         string brand = "FreeDom MC Launcher";
@@ -261,7 +268,8 @@ static class Ui
     // Рамка с заголовком и строками «название: значение».
     public static void Card(string title, IEnumerable<(string Label, string Value)> rows)
     {
-        var list = rows.ToList();
+        title = Lang.T(title);
+        var list = rows.Select(r => (Label: Lang.T(r.Label), Value: Lang.T(r.Value))).ToList();
         int width = PanelWidth;
         int labelWidth = list.Count == 0 ? 0 : list.Max(r => r.Label.Length);
 
@@ -314,7 +322,7 @@ static class Ui
 
         try
         {
-            string? path = FilePicker.Pick(dialogTitle, filters);
+            string? path = FilePicker.Pick(Lang.T(dialogTitle), filters.Select(f => (Lang.T(f.Name), f.Pattern)).ToArray());
             if (path == null)
             {
                 Info("Файл не выбран.");
@@ -343,7 +351,7 @@ static class Ui
 
         try
         {
-            string? path = FilePicker.PickFolder(dialogTitle);
+            string? path = FilePicker.PickFolder(Lang.T(dialogTitle));
             if (path == null)
             {
                 Info("Папка не выбрана.");
@@ -383,6 +391,9 @@ static class Ui
     public static int Menu(IReadOnlyList<string> items, int selected = 0, string hint = "↑↓ выбор   Enter — открыть   Esc — назад")
     {
         if (items.Count == 0) return -1;
+
+        items = items.Select(Lang.T).ToList();
+        hint = Lang.T(hint);
 
         Console.CursorVisible = false;
         int top = Console.CursorTop;
@@ -429,41 +440,79 @@ static class Ui
     public static ConsoleKeyInfo LastKey { get; private set; }
     public static int LastIndex { get; private set; }
 
-    // Меню из двухстрочных элементов: сверху название, ниже описание, справа размер и источник.
-    // Если у элементов нет описаний, рисуется в одну строку.
+    const int IconColumns = 8;
+
+    // Хватит ли места в окне для боковой панели (например, предпросмотра скина).
+    public static bool HasRoom(int sideWidth, int sideRows)
+    {
+        try
+        {
+            int listWidth = PanelWidth - 4 - sideWidth - 2;
+            return listWidth >= 54 && Console.WindowHeight - Console.CursorTop >= sideRows + 3;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // Список из многострочных элементов: название, ниже описание, справа размер и источник, слева значок.
     // Возвращает: индекс (Enter), -1 (Esc), -2 (сработала клавиша из exitKey, смотри LastKey и LastIndex).
     //   enterSelects=false — Enter ничего не делает (просто список)
     //   isChecked + toggle — флажки [x]: пробел переключает выбранный элемент прямо в меню
     //   exitKey — какие клавиши закрывают меню особым образом
+    //   sidePanel — справа от списка рисуется панель (строки с цветом) для выбранного элемента
     public static int RichMenu(IReadOnlyList<RichItem> items, int selected = 0,
         string hint = "↑↓ выбор   Enter — открыть   Esc — назад", bool enterSelects = true,
-        Func<int, bool>? isChecked = null, Action<int>? toggle = null, Func<ConsoleKeyInfo, bool>? exitKey = null)
+        Func<int, bool>? isChecked = null, Action<int>? toggle = null, Func<ConsoleKeyInfo, bool>? exitKey = null,
+        Func<int, IReadOnlyList<string>?>? sidePanel = null, int sideWidth = 0, int sideRows = 0)
     {
         if (items.Count == 0) return -1;
+
+        // перевод до выравнивания; Literal — название и описание из чужих данных, их не трогаем
+        items = items.Select(i => i with
+        {
+            Title = i.Literal ? i.Title : Lang.T(i.Title),
+            Subtitle = i.Literal ? i.Subtitle : Lang.T(i.Subtitle),
+            Right = Lang.T(i.Right),
+            RightNote = Lang.T(i.RightNote)
+        }).ToList();
+        hint = Lang.T(hint);
 
         Console.CursorVisible = false;
         int top = Console.CursorTop;
         int width = PanelWidth - 4;
-        bool twoLines = items.Any(i => i.Subtitle != "");
-        int rowsPerItem = twoLines ? 2 : 1;
+        if (sidePanel != null) width -= sideWidth + 2;
+        int panelLeft = width + 2;
+
+        int iconRows = items.Max(i => i.Icon?.Length ?? 0);
+        int iconWidth = iconRows > 0 ? IconColumns + 1 : 0;
+        bool hasSubtitles = items.Any(i => i.Subtitle != "");
+        int rowsPerItem = Math.Max(iconRows, hasSubtitles ? 2 : 1);
         int freeRows = Math.Max(4, Console.WindowHeight - top - 4);
         int visible = Math.Max(1, Math.Min(items.Count, freeRows / rowsPerItem));
         int offset = 0;
         selected = Math.Clamp(selected, 0, items.Count - 1);
 
         int checkWidth = isChecked != null ? 4 : 0;
-        int prefix = 5 + checkWidth; // "  " + " ▸ " (+ "[x] ")
+        int swatchWidth = items.Any(i => i.Swatch != null) ? 3 : 0;
         int rightWidth = items.Max(i => i.Right.Length);
         int noteWidth = items.Max(i => i.RightNote.Length);
-        int swatchWidth = items.Any(i => i.Swatch != null) ? 3 : 0;
         int tail = 2 + rightWidth + (noteWidth > 0 ? 2 + noteWidth : 0);
-        int titleRoom = Math.Max(8, width - prefix - swatchWidth - tail - 1);
-        int used = prefix + swatchWidth + titleRoom + tail;
+        int textStart = 5 + checkWidth + swatchWidth + iconWidth; // "  " + " ▸ " + [x] + цвет + значок
+        int titleRoom = Math.Max(8, width - textStart - tail - 1);
+        int used = textStart + titleRoom + tail;
+        int subtitleRoom = Math.Max(10, width - textStart - 2);
+
+        // описание: одна строка с «…» или несколько строк по словам (если есть место под значком)
+        var subtitleLines = items.Select(i => SubtitleLines(i.Subtitle, subtitleRoom, rowsPerItem - 1)).ToList();
 
         while (true)
         {
             if (selected < offset) offset = selected;
             if (selected >= offset + visible) offset = selected - visible + 1;
+
+            if (sidePanel != null) DrawSidePanel(sidePanel(selected), top, panelLeft, sideWidth, sideRows);
 
             Console.SetCursorPosition(0, top);
             for (int i = 0; i < visible; i++)
@@ -471,33 +520,62 @@ static class Ui
                 int index = offset + i;
                 var item = items[index];
                 bool active = index == selected;
+                bool on = isChecked != null && isChecked(index);
 
-                // строка 1: [флажок] название, справа размер и источник
-                Segment("  " + (active ? " ▸ " : "   "), Accent, active);
-                if (isChecked != null)
+                for (int row = 0; row < rowsPerItem; row++)
                 {
-                    bool on = isChecked(index);
-                    Segment(on ? "[x] " : "[ ] ", on ? ConsoleColor.Green : Dim, active);
-                }
-                if (swatchWidth > 0)
-                {
-                    Console.BackgroundColor = item.Swatch ?? ConsoleColor.Black;
-                    Console.Write("  ");
-                    Console.ResetColor();
-                    Segment(" ", ConsoleColor.Gray, active);
-                }
-                Segment(Fit(item.Title, titleRoom).PadRight(titleRoom), ConsoleColor.White, active);
-                Segment("  " + item.Right.PadLeft(rightWidth), ConsoleColor.Gray, active);
-                if (noteWidth > 0) Segment("  " + item.RightNote.PadRight(noteWidth), item.NoteColor, active);
-                Segment(new string(' ', Math.Max(0, width - used)), ConsoleColor.Gray, active);
-                Console.WriteLine();
+                    bool first = row == 0;
 
-                // строка 2: описание
-                if (twoLines)
-                {
-                    int indent = prefix + 2;
-                    Segment(new string(' ', indent), ConsoleColor.Gray, active);
-                    Segment(Fit(item.Subtitle, width - indent).PadRight(Math.Max(0, width - indent)), ConsoleColor.DarkGray, active);
+                    // слева: маркер, флажок, цвет, значок
+                    Segment("  " + (first && active ? " ▸ " : "   "), Accent, active);
+                    if (isChecked != null)
+                    {
+                        Segment(first ? (on ? "[x] " : "[ ] ") : "    ", on ? ConsoleColor.Green : Dim, active);
+                    }
+                    if (swatchWidth > 0)
+                    {
+                        if (first)
+                        {
+                            Console.BackgroundColor = item.Swatch ?? ConsoleColor.Black;
+                            Console.Write("  ");
+                            Console.ResetColor();
+                            Segment(" ", ConsoleColor.Gray, active);
+                        }
+                        else
+                        {
+                            Segment("   ", ConsoleColor.Gray, active);
+                        }
+                    }
+                    if (iconWidth > 0)
+                    {
+                        string? cell = item.Icon != null && row < item.Icon.Length ? item.Icon[row] : null;
+                        if (cell != null)
+                        {
+                            Console.Write(cell);
+                            Console.ResetColor();
+                            Segment(" ", ConsoleColor.Gray, active);
+                        }
+                        else
+                        {
+                            Segment(new string(' ', iconWidth), ConsoleColor.Gray, active);
+                        }
+                    }
+
+                    // текст: название с источником справа, ниже строки описания
+                    if (first)
+                    {
+                        Segment(Fit(item.Title, titleRoom).PadRight(titleRoom), ConsoleColor.White, active);
+                        Segment("  " + item.Right.PadLeft(rightWidth), ConsoleColor.Gray, active);
+                        if (noteWidth > 0) Segment("  " + item.RightNote.PadRight(noteWidth), item.NoteColor, active);
+                        Segment(new string(' ', Math.Max(0, width - used)), ConsoleColor.Gray, active);
+                    }
+                    else
+                    {
+                        var lines = subtitleLines[index];
+                        string text = row - 1 < lines.Count ? lines[row - 1] : "";
+                        Segment("  " + text.PadRight(subtitleRoom), ConsoleColor.DarkGray, active);
+                        Segment(new string(' ', Math.Max(0, width - textStart - 2 - subtitleRoom)), ConsoleColor.Gray, active);
+                    }
                     Console.WriteLine();
                 }
             }
@@ -512,7 +590,7 @@ static class Ui
             {
                 LastKey = key;
                 LastIndex = selected;
-                Finish(top, visible * rowsPerItem);
+                Finish(top, Math.Max(visible * rowsPerItem, sideRows));
                 return -2;
             }
 
@@ -531,16 +609,40 @@ static class Ui
                 case ConsoleKey.Home: selected = 0; break;
                 case ConsoleKey.End: selected = items.Count - 1; break;
                 case ConsoleKey.Escape:
-                    Finish(top, visible * rowsPerItem);
+                    Finish(top, Math.Max(visible * rowsPerItem, sideRows));
                     return -1;
                 case ConsoleKey.Enter:
                     if (enterSelects)
                     {
-                        Finish(top, visible * rowsPerItem);
+                        Finish(top, Math.Max(visible * rowsPerItem, sideRows));
                         return selected;
                     }
                     break;
             }
+        }
+    }
+
+    static List<string> SubtitleLines(string text, int room, int maxLines)
+    {
+        if (text == "" || maxLines <= 0) return new List<string>();
+        if (maxLines == 1) return new List<string> { Fit(text, room) };
+
+        var lines = Wrap(text.Replace('\n', ' ').Replace('\r', ' '), room);
+        if (lines.Count > maxLines)
+        {
+            lines = lines.Take(maxLines).ToList();
+            lines[^1] = Fit(lines[^1] + " …", room);
+        }
+        return lines;
+    }
+
+    // Рисует панель справа от списка (строки уже содержат цвет).
+    static void DrawSidePanel(IReadOnlyList<string>? lines, int top, int left, int width, int rows)
+    {
+        for (int row = 0; row < rows; row++)
+        {
+            Console.SetCursorPosition(left, top + row);
+            Console.Write(lines != null && row < lines.Count ? lines[row] : new string(' ', width));
         }
     }
 
@@ -619,6 +721,7 @@ class ProgressBar
 
     public ProgressBar(string label, int labelWidth = 18)
     {
+        label = Lang.T(label);
         _label = label.Length > labelWidth ? label[..(labelWidth - 1)] + "…" : label.PadRight(labelWidth);
     }
 

@@ -42,19 +42,30 @@ Wherever a file is needed (a `.mrpack` modpack, a skin, Java, a shortcut), the u
 
 Deleting a profile asks whether to also delete the instance folder (worlds, mods) and the game files; for the last instance it offers to remove the shared files (libraries, assets, Java).
 
+## Interface language
+
+The launcher works in Russian and English. On the first launch, before choosing a drive, it asks for the language (the question is in English, and the system language is suggested by default). You can change the language in "Settings → Launcher settings → Language". The installer and uninstaller take the language from the system: Russian on a Russian Windows, English otherwise.
+
+Languages live in the root folder, in the `lang` folder (`ru.json` and `en.json`). To add your own language, choose "Download a language template (.json)" in the launcher settings: the file `lang\template.json` contains every phrase of the launcher. Translate the values in `strings` (the keys, which are the original Russian phrases, must stay unchanged), change `code` and `name` in `meta`, save the file as `<code>.json` in the same folder and pick the language in the settings. Phrases left untranslated show in English. For translators: the environment variable `FREEDOM_LANG_DEBUG=1` writes untranslated phrases to `lang\_missing.log`.
+
+## Smart search and icons
+
+-   **Smart search.** If a Modrinth search finds nothing, the launcher checks the wrong keyboard layout (`ыщвшгь` → `sodium`), transliteration (`содиум` → `sodium`) and typos, then asks: "Did you mean "sodium"? 1 — yes, 2 — no". It never changes your query by itself.
+-   **Project icons (experimental).** Search results show each project's icon. Off by default; turn it on in "Settings → Launcher settings". Requires a console with 24-bit color. PNG icons are read; for other formats a tile in the project's color is shown.
+
 ## Skin wardrobe
 
 Profile settings → "Skin and wardrobe". Only you see the skin: it works through the CustomSkinLoader mod, which the launcher installs itself (the profile needs a mod loader).
 
 -   **Upload a PNG.** Pick the file in the usual "Open" window. You can wear the skin right away or add it to the wardrobe.
 -   **Find a skin.** Enter the name of a licensed account or a UUID, and the launcher fetches the skin from Mojang's servers. You can wear it (the previous skin is replaced) or add it to the wardrobe. If the console supports 24-bit colors, the skin is drawn right in it (front and back); otherwise a "View on NameMC" item appears.
--   **Wardrobe.** All skins live in the root folder, in the `Skins` folder, and their cards (name, source "Catalog" or "File", model) are stored in `Skins\skins.json`. `Enter` wears a skin in one click, `P` shows a preview, `Del` deletes. PNG files you simply drop into `Skins` show up in the wardrobe by themselves.
+-   **Wardrobe.** All skins live in the root folder, in the `Skins` folder, and their cards (name, source "Catalog" or "File", model) are stored in `Skins\skins.json`. A preview of the selected skin is shown to the right of the list (if the console and window allow it). `Enter` wears a skin in one click, `P` shows a preview, `Del` deletes. PNG files you simply drop into `Skins` show up in the wardrobe by themselves.
 
 ## Presets
 
 A preset is a saved set of projects or settings that can be applied to any profile. All presets are stored in `Presets.json`.
 
--   **Mod and resource-pack presets.** In the Modrinth catalog, mark projects with the spacebar. The selection is kept while you keep searching (`Tab` starts a new search). Then press `Ctrl+P` → confirm → enter a name and description.
+-   **Mod presets and resource presets.** In the Modrinth catalog, mark projects with the spacebar. The selection is kept while you keep searching (`Tab` starts a new search). Then press `Ctrl+P` → confirm → enter a name and description.
 -   **Applying.** Profile settings → Presets. Projects from a preset are downloaded at launch if they are missing. If a project does not support the profile's game version or loader, the launcher warns you. A mod preset can only be added to a profile with a mod loader.
 -   **System preset** is the game settings file (`options.txt`). Profile settings → System preset → "Use this profile". Every new Minecraft profile will get these settings. If the new profile's game version does not support them, the launcher says so and keeps the default settings.
 
@@ -121,7 +132,7 @@ Mods, resource packs and shaders are installed into a specific instance, and com
 
 ## Project status
 
-**Version:** `0.11.0`\
+**Version:** `0.13.0`\
 **Status:** early development\
 **Developer:** FreeDom Studio
 

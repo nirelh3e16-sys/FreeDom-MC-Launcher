@@ -17,6 +17,8 @@ static class Downloader
 
     public static Task<string> GetStringAsync(string url) => Http.GetStringAsync(url);
 
+    public static Task<byte[]> GetBytesAsync(string url) => Http.GetByteArrayAsync(url);
+
     static string Sha1(string path)
     {
         using var stream = File.OpenRead(path);
@@ -162,7 +164,7 @@ static class Installer
         {
             var manifest = await GetManifestAsync();
             var entry = manifest["versions"]!.AsArray().FirstOrDefault(v => (string?)v!["id"] == versionId)
-                ?? throw new Exception($"Версия {versionId} не найдена. Список версий: команда Versions.");
+                ?? throw new Exception($"Версия {versionId} не найдена. Список версий смотри в разделе «Версии Minecraft».");
             await Downloader.EnsureFileAsync((string)entry["url"]!, jsonPath, (string?)entry["sha1"]);
         }
 

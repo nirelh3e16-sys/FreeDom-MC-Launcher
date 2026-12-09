@@ -1,15 +1,7 @@
-using System.Text;
-
 // Предпросмотр скина цветными символами: вид спереди и сзади (нужна консоль с 24-битным цветом).
 // Каждый символ «▀» несёт два пикселя: верхний цветом текста, нижний цветом фона.
 static class SkinPreview
 {
-    struct Px
-    {
-        public byte R, G, B;
-        public bool On;
-    }
-
     // Тонкие руки (модель Alex): у них последний столбец текстуры руки прозрачный.
     public static bool IsSlim(PngImage image)
     {
@@ -26,7 +18,11 @@ static class SkinPreview
         return true;
     }
 
-    // Строки с цветом (ANSI) для вывода в консоль. Каждая строка 35 символов в ширину.
+    // Размер предпросмотра в символах: вид спереди и сзади рядом
+    public const int Width = 36;
+    public const int Height = 16;
+
+    // Строки с цветом (ANSI) для вывода в консоль.
     public static List<string> Render(PngImage image, bool slim)
     {
         int scale = Math.Max(1, image.Width / 64);
@@ -36,7 +32,7 @@ static class SkinPreview
         var back = Compose(image, slim, legacy, scale, back: true);
 
         var lines = new List<string>();
-        for (int row = 0; row < 16; row++) lines.Add(Row(front, row) + "    " + Row(back, row));
+        for (int row = 0; row < 16; row++) lines.Add(HalfBlocks.Row(front, row, 16) + "    " + HalfBlocks.Row(back, row, 16));
         return lines;
     }
 
@@ -94,26 +90,5 @@ static class SkinPreview
         }
 
         return canvas;
-    }
-
-    static string Row(Px[,] canvas, int row)
-    {
-        const string reset = "\u001b[0m";
-        var sb = new StringBuilder();
-
-        for (int x = 0; x < 16; x++)
-        {
-            var top = canvas[x, row * 2];
-            var bottom = canvas[x, row * 2 + 1];
-
-            if (!top.On && !bottom.On) sb.Append(reset).Append(' ');
-            else if (top.On && bottom.On)
-                sb.Append($"\u001b[38;2;{top.R};{top.G};{top.B}m\u001b[48;2;{bottom.R};{bottom.G};{bottom.B}m▀");
-            else if (top.On)
-                sb.Append($"{reset}\u001b[38;2;{top.R};{top.G};{top.B}m▀");
-            else
-                sb.Append($"{reset}\u001b[38;2;{bottom.R};{bottom.G};{bottom.B}m▄");
-        }
-        return sb.Append(reset).ToString();
     }
 }
